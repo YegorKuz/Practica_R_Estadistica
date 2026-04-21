@@ -1,0 +1,183 @@
+---
+title: "Practica R Estadistica"
+author: "Igor Kuznietsov"
+date: "2026-04-21"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+if(!require(pacman)) install.packages('pacman')
+library(pacman)
+pacman::p_load(readxl, e1071, ggplot2)
+
+datos <- read_excel("colesterol.xlsx")
+colesterol <- as.numeric(datos[[1]])
+```
+
+## Cálculo de estadísticos descriptivos
+
+```{r}
+n <- nrow(datos)
+media <- mean(colesterol)
+mediana <- median(colesterol)
+varianza <- var(colesterol)
+desviacion <- sd(colesterol)
+minimo <- min(colesterol)
+maximo <- max(colesterol)
+rango <- maximo - minimo
+recorrido_ic <- IQR(colesterol)
+
+resumen_stats <- data.frame(
+  Estadistico = c("Tamaño muestral (n)", "Media", "Mediana", 
+                  "Varianza", "Desviacion Típica", 
+                  "Rango", "Recorrido Intercuartilico"),
+  Valor = c(n, media, mediana, varianza, desviacion, rango, recorrido_ic)
+)
+
+knitr::kable(resumen_stats, digits = 2, caption = "Estadísticos Descriptivos de la Muestra")
+```
+
+### Interpretación de los estimadores poblacionales:
+
+- Media muestral: Nos indica que la población tiene nivel de colesterol 218 como medio.
+- Mediana: Indica que el 50% de la población tiene un nivel inferior a 218 de colesterol.
+- Varianza y Desviación típica: Indica que en promedio los valores se desvían unos 37 mg/dL respecto a la media.
+- Rango: es la amplitud total 200 mg/dL
+- Recorrido Intercuartilico: es la amplitud en la que se concentra el 50% central de la población y es 48 mg/dL.
+
+
+## Estudio del Tipo de Distribución
+```{r}
+# Indicadores de forma
+asimetria <- skewness(colesterol)
+curtosis <- kurtosis(colesterol)
+
+cat("Coeficiente de Asimetría:", asimetria, "\n")
+cat("Curtosis:", curtosis, "\n\n")
+```
+
+-El coeficiente de asimetría es 0.3 aprox lo que es un poco mayor que 0, lo que indica que la distribución está ligeramente estirada hacia la derecha. 
+
+-La curtosis es casi 0 lo que nos indica que es una distribución mesocúrtica, es decir, que las colas tienen un peso estadístico similar a una distribución normal estándar).
+
+### Análisis de Colas
+Para confirmar la presencia de valores atípicos en las colas, calculamos los límites inferior y superior usando el Recorrido Intercuartílico. Todo valor fuera de estos límites se considera atípico.
+
+```{r}
+Q1 <- quantile(colesterol, 0.25)
+Q3 <- quantile(colesterol, 0.75)
+ri <- Q3 - Q1
+liminf <- Q1 - 1.5 * ri
+limsup <- Q3 + 1.5 * ri
+
+cat("Límite inferior:", liminf, "\n")
+cat("Límite superior:", limsup, "\n")
+```
+
+Vemos que el límite superior es 318 mg/dL. Observemos, que tenemos valores de 345 en nuestra muestra y por tanto son los valores atípicos en la cola derecha. Por esto hay un poco de asimetría positiva.
+
+### Test de Normalidad de Shapiro-Wilk
+```{r}
+shapiro_test <- shapiro.test(colesterol)
+shapiro_test
+```
+
+El p-valor de Shapiro-Wilk es mayor que 0.05. 
+
+Conclusion: A pesar del valor atípico en la cola derecha que genera una leve asimetría, la gran mayoría de los datos se concentran simétricamente alrededor de la media poblacional. El test de normalidad confirma que podemos asumir que la distribución normal N(media = 221, desv.tip. = 37) se aproxima al comportamiento de esta muestra de niveles de colesterol.
+
+## Análisis Gráfico de la Distribución de los datos
+
+### Histograma de Frecuencias
+
+```{r}
+hist(colesterol, 
+     main = "Histograma de Frecuencias", 
+     xlab = "Niveles de Colesterol", 
+     col = "skyblue", 
+     border = "white")
+```
+
+- Ventajas: Muy intuitivo para ver la forma  de la distribución, concentración de frecuencias, identificar asimetría, detectar outliers y aproximar la función de densidad
+
+- Inconvenientes: Depende muchisimo del número de bins o intervalos escogido. Oculta el valor exacto de los datos.
+
+Observaciones:Se confirma lo que hemos estudiado antes. Tiene forma de campana con distribucion mas suave en los valores de la derecha (ligera asimetría positiva).
+
+### Boxplot
+
+```{r}
+boxplot(colesterol,
+        main = "Boxplot",
+        ylab = "Colesterol (mg/dL)",
+        col = "lightgreen")
+```
+
+- Ventajas: Es util para identificar la mediana, la dispersión, valores atípicos (outliers), y comparar informacion.
+
+- Inconvenientes: No muestra la forma de la distribución.
+
+Observaciones: La mediana no está perfectamente en el centro de la caja, y por tanto hay una leve asimetría. Hay algunos puntos más allá del bigote superior, estos son los valores atípicos.
+
+### Diagrama de Tallo y Hojas (Stem-and-Leaf)
+```{r}
+stem(colesterol)
+```
+
+- Ventajas: Es rápido, permite ver exactamente los valores numéricos sin perder datos. Conserva la forma de la distribución (visto de lado como un histograma).
+
+- Inconvenientes: Con numeros de datos muy grandes pierde total utilidad.
+
+Observaciones: Se aprecia la altísima concentración de datos en el rango de los 200 y 210, y se ven los outliers y sus valores
+
+### Gráfico Cuantil-Cuantil (Q-Q Plot)
+```{r}
+ggplot(datos, aes(sample = colesterol)) +
+  stat_qq(color = "blue") +
+  stat_qq_line(color = "red") +
+  labs(title = "Gráfico Q-Q Normal", x = "Cuantiles Teóricos", y = "Cuantiles de la Muestra") +
+  theme_minimal()
+```
+
+- Ventajas: Es el método grafic mas riguroso para ver que la distribución es Normal.
+
+- Inconvenientes: Difícil de interpretar para gente que no sabe de estadística.
+
+- Observaciones: Los puntos caen en casi siempre sobre la línea recta diagonal. Solo hay algunas desviaciones en las colas (extremo superior e inferior). Esto confirma que podemos aproximar la distribución por una normal.
+
+## Análisis de riesgos
+
+```{r}
+# Creación de una nueva variable categórica
+datos$Categoria <- cut(colesterol, 
+                       breaks = c(-Inf, 199.99, 239.99, Inf), 
+                       labels = c("Recomendado (<200)", "Moderado (200-239)", "Alto (>=240)"))
+
+# Tabla de frecuencias y proporciones
+tabla_freq <- table(datos$Categoria)
+prop_freq <- prop.table(tabla_freq) * 100
+
+resumen_riesgo <- data.frame(
+  Categoría = names(tabla_freq),
+  Frecuencia = as.vector(tabla_freq),
+  Porcentaje = round(as.vector(prop_freq), 2)
+)
+
+knitr::kable(resumen_riesgo, caption = "Distribución de la muestra por valores medicos")
+```
+
+1. Riesgo en base a estadísticos descriptivos
+
+El colesterol medio de la muestra es de 221 mg/dL, lo que significa que una persona promedia está dentro del grupo de colesterol moderado. Además, la mediana de 218 mg/dL nos dice que más de la mitad de la población está por encima del limite recomendado.
+
+2. Proporción aproximada de individuos con valores elevados
+
+Como observamos en la tabla, solo un 26,67% de la muestra tiene un nivel recomendado.
+
+El porcentaje de individuos con un nivel de colesterol alto es del 31%.
+
+3. Desde el punto de vista medico los niveles observados son muy preocupantes. Casi tres cuartas partes de la muestra (73%) tienen niveles de colesterol por encima de lo recomendado. Además, hay valores atípicos superiores a los 300 mg/dL que indica que hay personas con muy alto riesgo cardiovascular.
